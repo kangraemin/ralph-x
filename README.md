@@ -1,25 +1,18 @@
-<div align="center">
-
 # Ralph-X
 
-**Turn a conversation into a self-running `claude -p` loop.**
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[![License](https://img.shields.io/github/license/kangraemin/ralph-x?style=for-the-badge)](https://github.com/kangraemin/ralph-x/blob/main/LICENSE)
-[![Version](https://img.shields.io/github/v/release/kangraemin/ralph-x?style=for-the-badge&label=version)](https://github.com/kangraemin/ralph-x/releases)
-[![Stars](https://img.shields.io/github/stars/kangraemin/ralph-x?style=for-the-badge)](https://github.com/kangraemin/ralph-x/stargazers)
+[한국어](README.ko.md)
 
-[Getting Started](#install) · [한국어](README.ko.md) · [Issues](https://github.com/kangraemin/ralph-x/issues)
-
-</div>
-
----
-
-A single `claude -p` with a long prompt loses focus as context grows. One heavy step — like web crawling — can eat all the turns and block everything else.
-
-Ralph-X fixes this by giving **each step its own `claude -p` process**. Every step runs to completion independently. All steps finishing = one iteration.
+Ralph-X is a plugin for [Claude Code](https://docs.anthropic.com/en/docs/claude-code), Anthropic's AI coding tool, for work that takes many rounds. You describe the task, the steps and the finish line in a short conversation, and it writes and starts a script that repeats those steps until the checklist is done or the round limit is reached.
 
 ```
-/ralph-x → describe steps → set iterations → auto-run in background
+/ralph-x
+
+Task?        →  Improve the Kaggle score
+Steps?       →  Analyze (/browse) → Develop → Verify
+Iterations?  →  15
+Done when?   →  CV score above the baseline, submission file created
 ```
 
 ## Install
@@ -29,69 +22,83 @@ claude plugin marketplace add kangraemin/ralph-x
 claude plugin install ralph-x@ralph-x
 ```
 
-## Usage
+Then type `/ralph-x` in Claude Code. `/update-ralph-x` checks for a newer version.
 
-```
-/ralph-x
+## What it asks
 
-Task?        →  "Improve Kaggle score"
-Steps?       →  Analyze (/browse) → Develop → Verify
-Iterations?  →  15
+| Question | Choices |
+|---|---|
+| Where to run | Background script (default) or the current session |
+| Steps | Quick (one step), Standard (analyze, develop, verify), Thorough (analyze, design, develop, review, test), Custom, or a saved preset |
+| Skill per step (Custom) | For example `/browse` or `/review`, or none |
+| Model (background only) | `sonnet` (default), `opus`, `haiku` or a full model name |
+| Maximum rounds | 10 by default |
+| Finish line | A checklist you dictate |
 
-✅ Generated + running in background
-```
+After you confirm, the script starts right away and the setup is saved as a preset for next time.
 
-## Generated Script
+## How it works
 
-Ralph-X writes each prompt to a temp file, then calls `claude -p` per step:
+In one long prompt, a heavy step such as web crawling can crowd out the rest. Ralph-X runs every step as its own `claude -p` process (Claude Code answering one prompt, then exiting), so each one starts with a short prompt and a fresh context. The core of the generated script looks like this:
 
 ```bash
-cat > "$PROMPT_DIR/step1.txt" << 'S1EOF'
-Current step: Analyze — use /browse to check discussions.
-Read ralph-x-runs/<RUN_ID>/log.md for previous work.
-S1EOF
-
-cat > "$PROMPT_DIR/step2.txt" << 'S2EOF'
-Current step: Develop — implement the best strategy.
-Read ralph-x-runs/<RUN_ID>/log.md for previous work.
-S2EOF
-
-for i in $(seq 1 15); do
-  claude -p "$(cat "$PROMPT_DIR/step1.txt")"
-  claude -p "$(cat "$PROMPT_DIR/step2.txt")"
+for i in $(seq 1 $MAX_ITER); do
+  # stop early once no "- [ ]" item is left in checklist.md
+  claude -p --model "$MODEL" "$(cat "$PROMPT_DIR/step1.txt")"
+  claude -p --model "$MODEL" "$(cat "$PROMPT_DIR/step2.txt")"
+  claude -p --model "$MODEL" "$(cat "$PROMPT_DIR/step3.txt")"
 done
 ```
 
-- **One step, one process** — no turn hogging
-- **Unique heredoc delimiters** — no parser collisions
-- **Shared log file** — bridges context between steps
-- **No `--max-turns`** — each step runs until done
+- **Memory lives in files.** Each step reads `log.md` first and adds a summary at the end, which is how one process learns what the last one did.
+- **The checklist ends the loop.** The last step ticks off finished items. Before each round, the script stops if none are left.
+- **Prompts are kept with the run.** They are saved in the run folder rather than `/tmp`, so a long run doesn't lose them to a system cleanup.
+- **Steps can run less often.** A step can be set to run only every third round, for example.
+- **Runs don't overwrite each other.** A folder name already in use gets `-2`, `-3` and so on. If another loop is running in the project, Claude is told to warn you and ask whether to stop it, run both or cancel.
 
-## Why Per-Step?
-
-| Single `claude -p` | Ralph-X |
-|---|---|
-| One step blocks all others | Each step runs independently |
-| Long prompt, lost focus | Short prompt per step |
-| Same skill for everything | Different skill per step |
+The plugin is a set of instructions for Claude, not a program. The template it follows is in [`skills/ralph-x/SKILL.md`](skills/ralph-x/SKILL.md).
 
 ## Files
 
+Everything goes in `ralph-x-runs/` in your project, which is added to `.gitignore`.
+
 | File | Purpose |
 |---|---|
-| `ralph-x-runs/<RUN_ID>/run.sh` | Generated loop script |
-| `ralph-x-runs/<RUN_ID>/log.md` | Context bridge between steps |
-| `ralph-x-runs/<RUN_ID>/checklist.md` | Completion tracking |
-| `ralph-x-runs/presets.json` | Auto-saved presets |
+| `<run>/run.sh` | The generated script (background mode) |
+| `<run>/prompts/` | One prompt per step (background mode) |
+| `<run>/log.md` | Notes passed between steps |
+| `<run>/checklist.md` | Finish conditions |
+| `<run>/session-state.json` | Round counter (current-session mode) |
+| `presets.json` | Saved setups |
 
-## Stop Hook 충돌 처리
+## Current-session mode
 
-ralph-x in-session 루프 사용 시, 본인의 다른 stop hook(예: 커밋 요구, 세션 리뷰, worklog 자동 생성)과 충돌하면 ralph-x의 "루프를 계속 진행하세요" 차단 메시지가 다른 메시지에 묻혀서 LLM이 루프를 멈추는 문제가 발생할 수 있다.
+Here Claude does the rounds in the open conversation instead of starting new processes. A Stop hook, [`hooks/ralph-x-gate.sh`](hooks/ralph-x-gate.sh), is meant to block Claude from ending its turn while rounds and checklist items remain.
 
-**해결**: 본인의 다른 stop hook 최상단(jq 체크 + STOP_HOOK_ACTIVE 체크 직후)에 아래 skip 로직 추가:
+**Register the hook yourself.** The bundled [`hooks/hooks.json`](hooks/hooks.json) doesn't follow the [documented plugin hook format](https://code.claude.com/docs/en/plugins/components), so installing the plugin probably doesn't turn it on. The hook needs `jq`. Download it:
 
 ```bash
-# ralph-x 루프 active이면 다른 stop 요구 skip (루프 진행 우선)
+curl -fsSL https://raw.githubusercontent.com/kangraemin/ralph-x/main/hooks/ralph-x-gate.sh -o ~/.claude/ralph-x-gate.sh
+```
+
+Then add this to `~/.claude/settings.json`, next to any hooks you already have:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "bash ~/.claude/ralph-x-gate.sh" }] }
+    ]
+  }
+}
+```
+
+### If you have other Stop hooks
+
+Another Stop hook, such as one that asks for a commit, can drown out the "keep going" message, and Claude may stop the loop. To prevent that, add this near the top of your other hook, after it has read its input into `INPUT`:
+
+```bash
+# Skip while a Ralph-X loop is active
 CWD=$(echo "$INPUT" | jq -r '.cwd // ""')
 if [ -n "$CWD" ]; then
   for sf in "$CWD"/ralph-x-runs/*/session-state.json; do
@@ -103,8 +110,14 @@ if [ -n "$CWD" ]; then
 fi
 ```
 
-이 로직이 있으면 ralph-x 루프 active 동안 다른 stop hook이 자체적으로 skip해서 `ralph-x-gate.sh`의 "계속 진행" 메시지만 LLM에 도달한다.
+## Limits
+
+- **Usage adds up.** A run makes up to rounds × steps `claude -p` calls. There is no per-step turn limit.
+- **Permissions are yours to set.** The script passes no permission flags, so each step runs with your own Claude Code settings.
+- **An error ends the run.** The script stops if a step exits with an error.
+- **The hook blocks once per stop.** It doesn't block again when Claude tries to stop right after being blocked.
+- **The session ID is a guess.** Current-session mode takes the most recent session file it finds, so with several sessions open the hook may not match the right one.
 
 ## License
 
-MIT
+[MIT](LICENSE)
