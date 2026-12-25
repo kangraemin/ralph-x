@@ -1,7 +1,7 @@
 {
   "name": "ralph-x",
   "description": "AI development loop generator — build multi-stage claude -p loops via conversation",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "kangraemin",
     "email": "kangraemin@gmail.com"

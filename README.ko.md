@@ -75,23 +75,7 @@ done
 
 새 프로세스를 띄우지 않고, 열려 있는 대화에서 Claude가 직접 반복해요. 회차와 체크리스트가 남았을 때 Claude가 응답을 끝내지 못하게 막는 일은 Stop 훅(응답을 끝낼 때 실행되는 스크립트)인 [`hooks/ralph-x-gate.sh`](hooks/ralph-x-gate.sh)가 맡아요.
 
-**훅은 직접 등록하세요.** 함께 들어 있는 [`hooks/hooks.json`](hooks/hooks.json)이 [공식 문서의 플러그인 훅 형식](https://code.claude.com/docs/en/plugins/components)과 달라서, 플러그인만 설치하면 켜지지 않을 가능성이 커요. 훅에는 `jq`가 필요해요. 먼저 내려받으세요.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/kangraemin/ralph-x/main/hooks/ralph-x-gate.sh -o ~/.claude/ralph-x-gate.sh
-```
-
-그다음 `~/.claude/settings.json`에 아래 내용을 기존 훅과 함께 추가하세요.
-
-```json
-{
-  "hooks": {
-    "Stop": [
-      { "hooks": [{ "type": "command", "command": "bash ~/.claude/ralph-x-gate.sh" }] }
-    ]
-  }
-}
-```
+**플러그인을 설치하면 훅이 함께 등록돼요.** 설정은 [`hooks/hooks.json`](hooks/hooks.json)에 있어요. 훅에는 `jq`가 필요해요. 진행 중인 반복이 없으면 아무것도 하지 않아요. 예전에 `~/.claude/settings.json`에 직접 등록했다면 그 항목은 지워도 돼요.
 
 ### 다른 Stop 훅이 있다면
 

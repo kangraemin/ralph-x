@@ -157,7 +157,7 @@ if [ ! -d "$CACHE_DIR/skills/update-ralph-x" ]; then
   fi
 
   # 캐시에 복사 (기존 파일 덮어쓰기)
-  for item in skills scripts .claude-plugin README.md README.ko.md LICENSE; do
+  for item in skills hooks scripts .claude-plugin README.md README.ko.md LICENSE; do
     src="$CLONE_DIR/ralph-x/$item"
     if [ -e "$src" ]; then
       if [ -d "$src" ]; then

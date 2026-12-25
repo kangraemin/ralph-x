@@ -73,25 +73,9 @@ Everything goes in `ralph-x-runs/` in your project, which is added to `.gitignor
 
 ## Current-session mode
 
-Here Claude does the rounds in the open conversation instead of starting new processes. A Stop hook, [`hooks/ralph-x-gate.sh`](hooks/ralph-x-gate.sh), is meant to block Claude from ending its turn while rounds and checklist items remain.
+Here Claude does the rounds in the open conversation instead of starting new processes. A Stop hook, [`hooks/ralph-x-gate.sh`](hooks/ralph-x-gate.sh), blocks Claude from ending its turn while rounds and checklist items remain.
 
-**Register the hook yourself.** The bundled [`hooks/hooks.json`](hooks/hooks.json) doesn't follow the [documented plugin hook format](https://code.claude.com/docs/en/plugins/components), so installing the plugin probably doesn't turn it on. The hook needs `jq`. Download it:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/kangraemin/ralph-x/main/hooks/ralph-x-gate.sh -o ~/.claude/ralph-x-gate.sh
-```
-
-Then add this to `~/.claude/settings.json`, next to any hooks you already have:
-
-```json
-{
-  "hooks": {
-    "Stop": [
-      { "hooks": [{ "type": "command", "command": "bash ~/.claude/ralph-x-gate.sh" }] }
-    ]
-  }
-}
-```
+**Installing the plugin registers the hook**, from [`hooks/hooks.json`](hooks/hooks.json). It needs `jq`, and does nothing when no loop is active. If you registered it by hand in `~/.claude/settings.json` earlier, you can remove that entry.
 
 ### If you have other Stop hooks
 
